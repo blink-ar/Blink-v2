@@ -1,3 +1,4 @@
+import { getMerchantSeoSnippetPilot } from '../shared/merchant-seo-snippet-pilot.js';
 import { getArgentinaDateOnly } from '../shared/benefit-dates.js';
 import { getPromotionKind, getBenefitPercentage as extractDiscountPercentage } from '../shared/benefit-presentation.js';
 import { getInactiveMerchantDescription, getMerchantSeoAlternative } from '../shared/merchant-seo-alternative.js';
@@ -619,6 +620,7 @@ export function renderMerchantSeoHtml({
   const { activeBenefits, pastBenefits } = splitMerchantSeoBenefits(allBenefits, now);
   const title = `${getMerchantName(merchant)} descuentos y promociones | ${DEFAULT_SITE_NAME}`;
   const description = buildMerchantDescription(merchant, activeBenefits);
+  const snippet = getMerchantSeoSnippetPilot(merchant?.merchantId, getMerchantName(merchant), activeBenefits, now);
   const faqItems = buildFaqItems(merchant, activeBenefits, pastBenefits, description);
   const imageUrl = toAbsoluteUrl(siteUrl, getMerchantImage(merchant));
   const structuredData = buildStructuredData({
@@ -629,8 +631,8 @@ export function renderMerchantSeoHtml({
     absoluteUrl
   });
   const headHtml = buildHeadHtml({
-    title,
-    description,
+    title: snippet?.title ?? title,
+    description: snippet?.description ?? description,
     absoluteUrl,
     imageUrl,
     structuredData,

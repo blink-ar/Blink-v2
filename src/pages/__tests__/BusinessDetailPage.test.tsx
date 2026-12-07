@@ -176,6 +176,23 @@ describe('BusinessDetailPage', () => {
     });
   });
 
+  it('retains the same pilot snippet after loading the merchant in React', async () => {
+    const id = 'merchant_69a6ed2cb7ff0ecb9e33b0ee';
+    const pathname = '/comercios/coto--' + id;
+    routerMocks.mockUseParams.mockReturnValue({ slugId: 'coto--' + id });
+    routerMocks.mockUseLocation.mockReturnValue({ state: null, pathname });
+    vi.mocked(fetchBusinessById).mockResolvedValue({
+      ...mockBusiness, id, name: 'Coto',
+      benefits: [{ ...mockBusiness.benefits[0], validUntil: ACTIVE_VALID_UNTIL }],
+    });
+    render(<BusinessDetailPage />);
+    await waitFor(() => expect(vi.mocked(useSEO).mock.lastCall?.[0]).toEqual(expect.objectContaining({
+      title: 'Descuentos en Coto: qué promos aplican | Blink',
+      description: 'Compará las promociones publicadas para Coto. Revisá con qué medio de pago aplican, los días y el tope cuando está informado.',
+      path: pathname,
+    })));
+  });
+
   it('loads canonical merchant URLs by parsed merchant id without redirecting', async () => {
     vi.mocked(fetchBusinessById).mockResolvedValue(mockBusiness);
     routerMocks.mockUseParams.mockReturnValue({
