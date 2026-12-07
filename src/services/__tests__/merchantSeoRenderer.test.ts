@@ -23,6 +23,24 @@ function countMatches(value: string, pattern: RegExp): number {
 }
 
 describe('merchant SEO renderer', () => {
+  it('applies the pilot only to enrolled merchants with dated, current promotions', () => {
+    const now = new Date('2026-12-08T01:00:00.000Z'); // Dec 7 in Argentina.
+    const merchantId = 'merchant_69a6ed2cb7ff0ecb9e33b0ee';
+    const featured = { bankName: 'Banco visible', benefit: '50% OFF', validUntil: '2026-12-07' };
+    const render = (id: string, benefits: object[]) => renderMerchantSeoHtml({
+      appShell, now, merchant: { merchantId: id, merchantName: 'Coto' }, benefits,
+    });
+    const html = render(merchantId, [featured]);
+    expect(html).toContain('<title>Descuentos en Coto: qué promos aplican | Blink</title>');
+    expect(html).toContain('<meta name="description" content="Compará las promociones publicadas para Coto. Revisá con qué medio de pago aplican, los días y el tope cuando está informado."');
+    expect(html).toContain('<h1>Coto descuentos y promociones</h1>');
+    expect(html).toContain('href="https://www.blinkapp.com.ar/comercios/coto--merchant_69a6ed2cb7ff0ecb9e33b0ee"');
+    for (const benefits of [[], [{ ...featured, validUntil: null }], [{ ...featured, validUntil: '2026-12-06' }], [{ ...featured, validUntil: '2027-02-31' }], [{ ...featured, benefit: 'Sorteo' }]]) {
+      expect(render(merchantId, benefits)).toContain('<title>Coto descuentos y promociones | Blink</title>');
+    }
+    expect(render('merchant_control', [featured])).toContain('<title>Coto descuentos y promociones | Blink</title>');
+  });
+
   it('renders escaped merchant SEO metadata, visible content, and JSON-LD', () => {
     const html = renderMerchantSeoHtml({
       appShell,

@@ -1,3 +1,4 @@
+import { getMerchantSeoSnippetPilot } from '../../shared/merchant-seo-snippet-pilot.js';
 import { getBenefitBranchRestriction } from '../../shared/benefit-branch-restrictions.js';
 import { getBenefitPercentage, getPromotionKind } from '../../shared/benefit-presentation.js';
 import { useState, useEffect, useMemo, useRef } from 'react';
@@ -272,15 +273,18 @@ function BusinessDetailPage() {
       .map(([count, entry]) => ({ count, benefits: entry.benefits }));
   }, [topInstallmentGroupsByBank]);
 
+  const snippet = business
+    ? getMerchantSeoSnippetPilot(business.id, business.name, activeBenefits)
+    : null;
   useSEO({
-    title: business
+    title: snippet?.title ?? (business
       ? `${business.name}: descuentos y beneficios bancarios | Blink`
-      : 'Beneficios por comercio | Blink',
-    description: business
+      : 'Beneficios por comercio | Blink'),
+    description: snippet?.description ?? (business
       ? activeBenefitCount > 0
         ? `${activeBenefitCount} beneficios activos en ${business.name} para ${businessCategory} en Argentina.`
         : getInactiveMerchantDescription(business.name)
-      : 'Consulta descuentos, topes y condiciones por comercio en Blink.',
+      : 'Consulta descuentos, topes y condiciones por comercio en Blink.'),
     path: canonicalBusinessPath,
     type: 'article',
     structuredData: business
