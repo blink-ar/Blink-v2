@@ -1,3 +1,5 @@
+import type { CategoryPageData } from '../src/seo/categoryPageData';
+
 export interface SeoCategory {
   slug: string;
   category: string;
@@ -9,6 +11,7 @@ export interface SeoCategory {
 export interface CategorySeoMerchant {
   merchantId: string;
   merchantName: string;
+  logoUrl?: string | null;
   categories?: string[];
   banks?: string[];
   locations?: Record<string, unknown>[];
@@ -32,6 +35,12 @@ interface CategorySeoDb<T> {
 }
 
 export function resolveSeoCategory(value: unknown): SeoCategory | null;
+export function buildCategoryPagePayload(options: {
+  category: SeoCategory;
+  merchants: CategorySeoMerchant[];
+  total: number;
+  page: number;
+}): CategoryPageData;
 export function renderCategorySeoHtml(options: {
   appShell: string;
   category: SeoCategory;

@@ -1891,8 +1891,39 @@ describe('merchant-first serverless helpers', () => {
       maxDiscountPercentage: -1,
       activeBenefitCount: -1,
       benefitCount: -1,
-      merchantName: 1
+      merchantName: 1,
+      merchantId: 1
     });
+  });
+
+  it('shares page bounds and merchant URLs between the category document and SPA endpoint', async () => {
+    const find = vi.fn(() => createCursor([{ merchantId: 'merchant_end', merchantName: 'Último', benefitCount: 1 }]));
+    const db = { collection: () => ({ countDocuments: async () => 12900, find }) };
+    const last = '/categorias/supermercados/page/129';
+    const response = async (page: string, dataOnly: boolean) => {
+      const res = createResponseCapture();
+      const url = new URL(`https://www.blinkapp.com.ar/categorias/supermercados/page/${page}`);
+      await handleCategorySeoPage({} as never, res as never, url, db as never, 'supermercados', page, {
+        appShell: merchantSeoAppShell, dataOnly,
+      });
+      return res;
+    };
+    const page = await response('129', false);
+    const data = await response('129', true);
+    expect(page.statusCode).toBe(200);
+    expect(data.statusCode).toBe(200);
+    expect(data.headers['X-Robots-Tag']).toBe('noindex, follow');
+    const payload = JSON.parse(data.body);
+    expect(payload).toMatchObject({
+      path: last, page: 129, totalPages: 129, nextPath: null, previousPath: '/categorias/supermercados/page/128',
+      merchants: [{ path: '/comercios/ultimo--merchant_end', position: 12801 }],
+    });
+    const seed = page.body.match(/<script id="blink-category-data" type="application\/json">([^<]+)<\/script>/)?.[1];
+    expect(JSON.parse(seed ?? '{}')).toEqual(payload);
+    expect(page.body).not.toContain('/page/130');
+    expect((await response('130', false)).statusCode).toBe(404);
+    expect((await response('130', true)).statusCode).toBe(404);
+    expect(find).toHaveBeenCalledTimes(2);
   });
 
   it('handleCategorySeoPage canonicalizes a non-www site env to the www host', async () => {
