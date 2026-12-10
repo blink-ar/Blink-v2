@@ -16,6 +16,7 @@ const CATEGORY_SEO_SORT = {
   activeBenefitCount: -1,
   benefitCount: -1,
   merchantName: 1,
+  merchantId: 1,
 };
 
 function escapeHtml(value) {
@@ -57,7 +58,7 @@ function stripDefaultSeo(shell) {
 function injectHead(shell, headHtml) {
   const strippedShell = stripDefaultSeo(shell);
   if (strippedShell.includes('</head>')) {
-    return strippedShell.replace('</head>', `${headHtml}\n  </head>`);
+    return strippedShell.replace('</head>', () => `${headHtml}\n  </head>`);
   }
 
   return `${headHtml}\n${strippedShell}`;
@@ -66,11 +67,11 @@ function injectHead(shell, headHtml) {
 function injectBody(shell, bodyHtml) {
   const rootPattern = /<div\s+id=["']root["']\s*><\/div>/i;
   if (rootPattern.test(shell)) {
-    return shell.replace(rootPattern, `<div id="root">${bodyHtml}</div>`);
+    return shell.replace(rootPattern, () => `<div id="root">${bodyHtml}</div>`);
   }
 
   if (shell.includes('<body>')) {
-    return shell.replace('<body>', `<body>\n<div id="root">${bodyHtml}</div>`);
+    return shell.replace('<body>', () => `<body>\n<div id="root">${bodyHtml}</div>`);
   }
 
   return `${shell}\n<div id="root">${bodyHtml}</div>`;
@@ -264,6 +265,25 @@ function buildHeadHtml({ title, description, absoluteUrl, structuredData, previo
   ].join('\n');
 }
 
+export function buildCategoryPagePayload({ category, merchants, total, page }) {
+  const totalPages = Math.max(1, Math.ceil(total / CATEGORY_PAGE_SIZE));
+  return {
+    path: getCategorySeoPath(category, page),
+    page, total, totalPages,
+    previousPath: page > 1 ? getCategorySeoPath(category, page - 1) : null,
+    nextPath: page < totalPages ? getCategorySeoPath(category, page + 1) : null,
+    merchants: merchants.map((merchant, index) => ({
+      position: (page - 1) * CATEGORY_PAGE_SIZE + index + 1,
+      id: merchant.merchantId,
+      name: merchant.merchantName || 'Comercio',
+      path: getMerchantSeoPathFromMerchant(merchant),
+      image: merchant.logoUrl || null,
+      benefitCount: Number(merchant.benefitCount || 0),
+      banks: getMerchantBanks(merchant),
+    })),
+  };
+}
+
 export function renderCategorySeoHtml({
   appShell,
   category,
@@ -304,7 +324,9 @@ export function renderCategorySeoHtml({
     totalPages,
   });
 
-  return injectBody(injectHead(appShell, headHtml), bodyHtml);
+  const payload = buildCategoryPagePayload({ category, merchants, total, page });
+  const seed = `<script id="blink-category-data" type="application/json">${escapeJsonForHtml(payload)}</script>`;
+  return injectBody(injectHead(appShell, headHtml + '\n' + seed), bodyHtml);
 }
 
 export async function loadCategorySeoData({ db, merchantCollectionName, category, page }) {
@@ -319,6 +341,7 @@ export async function loadCategorySeoData({ db, merchantCollectionName, category
     _id: 0,
     merchantId: 1,
     merchantName: 1,
+    logoUrl: 1,
     categories: 1,
     // Category cards show at most four banks and only the first location.
     // Bound the Mongo response for chains with hundreds of branch records.
@@ -332,7 +355,7 @@ export async function loadCategorySeoData({ db, merchantCollectionName, category
   const collection = db.collection(merchantCollectionName);
   const total = await collection.countDocuments(query);
   const totalPages = Math.max(1, Math.ceil(total / CATEGORY_PAGE_SIZE));
-  if (safePage > totalPages && total > 0) {
+  if (safePage > totalPages) {
     return { total, totalPages, merchants: [], page: safePage, outOfRange: true };
   }
 

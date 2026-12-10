@@ -1,29 +1,43 @@
+import { useMemo } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import BottomNav from '../components/neo/BottomNav';
 import { useSEO } from '../hooks/useSEO';
-import { fetchBusinessesPaginated } from '../services/api';
+import { fetchCategoryPage, readCategoryPageSeed } from '../seo/categoryPageData';
 import { getCategorySeoPath, resolveSeoCategory, type SeoCategoryLink } from '../seo/categoryPages';
-import { getMerchantSeoPath } from '../seo/merchantUrls';
+import { toAbsoluteUrl } from '../seo/seo';
 import { getOptimizedImageUrl } from '../utils/images';
-
-const PAGE_SIZE = 50;
 
 function parsePage(value: string | undefined): number {
   const parsed = Number.parseInt(value || '1', 10);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
 }
 
-function getBenefitSummary(business: { benefits?: Array<{ rewardRate?: string | null; bankName?: string | null }> }): string {
-  const firstBenefit = business.benefits?.[0];
-  const reward = firstBenefit?.rewardRate;
-  const bank = firstBenefit?.bankName;
-  return [reward, bank].filter(Boolean).join(' con ') || 'Beneficios bancarios';
-}
-
 function CategoryPageContent({ category, page }: { category: SeoCategoryLink; page: number }) {
   const canonicalPath = getCategorySeoPath(category, page);
   const searchPath = `/search?category=${encodeURIComponent(category.category)}`;
+
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ['category-page', canonicalPath],
+    queryFn: ({ signal }) => fetchCategoryPage(canonicalPath, signal),
+    initialData: () => readCategoryPageSeed(canonicalPath),
+    // Keep the initial page's server links and structured data aligned with the view.
+    staleTime: Infinity,
+    retry: false,
+  });
+
+  const structuredData = useMemo(() => data ? {
+    '@context': 'https://schema.org',
+    '@type': 'ItemList',
+    name: `Comercios de ${category.label}`,
+    numberOfItems: data.merchants.length,
+    itemListElement: data.merchants.map(({ name, path, position }) => ({
+      '@type': 'ListItem',
+      position,
+      name,
+      url: toAbsoluteUrl(path),
+    })),
+  } : undefined, [category.label, data]);
 
   useSEO({
     title: page > 1
@@ -31,6 +45,8 @@ function CategoryPageContent({ category, page }: { category: SeoCategoryLink; pa
       : `Comercios de ${category.label} con descuentos | Blink`,
     description: `Explora comercios de ${category.label.toLowerCase()} con descuentos y promociones bancarias en Argentina.`,
     path: canonicalPath,
+    structuredData,
+    robots: isError ? 'noindex, follow' : undefined,
     keywords: [
       `descuentos ${category.label.toLowerCase()}`,
       `promociones ${category.label.toLowerCase()}`,
@@ -38,20 +54,10 @@ function CategoryPageContent({ category, page }: { category: SeoCategoryLink; pa
     ],
   });
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['category-page', category.category, page],
-    queryFn: () => fetchBusinessesPaginated({
-      category: category.category,
-      includeExpired: true,
-      limit: PAGE_SIZE,
-      offset: (page - 1) * PAGE_SIZE,
-    }),
-    staleTime: 1000 * 60 * 10,
-  });
-
-  const businesses = data?.businesses ?? [];
-  const total = data?.pagination?.total ?? 0;
-  const hasMore = Boolean(data?.pagination?.hasMore);
+  const businesses = data?.merchants ?? [];
+  const total = data?.total ?? 0;
+  const previousPath = data?.previousPath;
+  const nextPath = data?.nextPath;
 
   return (
     <div className="min-h-screen bg-blink-bg text-blink-ink font-body pb-28 lg:pb-12">
@@ -107,7 +113,7 @@ function CategoryPageContent({ category, page }: { category: SeoCategoryLink; pa
               {businesses.map((business) => (
                 <li key={business.id}>
                   <Link
-                    to={getMerchantSeoPath({ id: business.id, name: business.name })}
+                    to={business.path}
                     className="block rounded-2xl bg-white border border-blink-border p-4 shadow-sm active:scale-[0.99] transition-transform"
                   >
                     <div className="flex items-start gap-3">
@@ -121,10 +127,10 @@ function CategoryPageContent({ category, page }: { category: SeoCategoryLink; pa
                       <div className="min-w-0 flex-1">
                         <h3 className="font-semibold text-base truncate">{business.name}</h3>
                         <p className="mt-1 text-sm text-blink-muted truncate">
-                          {getBenefitSummary(business)}
+                          {business.banks}
                         </p>
                         <p className="mt-1 text-xs text-blink-muted">
-                          {business.benefits.length.toLocaleString('es-AR')} beneficios publicados
+                          {business.benefitCount.toLocaleString('es-AR')} beneficios publicados
                         </p>
                       </div>
                       <span className="material-symbols-outlined text-blink-muted" style={{ fontSize: 20 }}>
@@ -137,26 +143,31 @@ function CategoryPageContent({ category, page }: { category: SeoCategoryLink; pa
             </ol>
           )}
 
-          {!isLoading && businesses.length === 0 && (
+          {isError && (
+            <div role="alert" className="rounded-2xl bg-white border border-blink-border p-5 text-sm text-blink-muted">
+              No pudimos cargar esta página. <a className="underline" href={getCategorySeoPath(category)}>Volver a la categoría</a>
+            </div>
+          )}
+          {!isLoading && !isError && businesses.length === 0 && (
             <div className="rounded-2xl bg-white border border-blink-border p-5 text-sm text-blink-muted">
               Todavia no hay comercios publicados para esta categoria.
             </div>
           )}
 
-          {!isLoading && (page > 1 || hasMore) && (
+          {(previousPath || nextPath) && (
             <nav className="flex items-center justify-between pt-2" aria-label="Paginacion de comercios">
-              {page > 1 ? (
-                <Link className="font-semibold text-primary" to={getCategorySeoPath(category, page - 1)}>
+              {previousPath ? (
+                <a className="font-semibold text-primary" href={previousPath} rel="prev">
                   Anterior
-                </Link>
+                </a>
               ) : (
                 <span className="font-semibold text-blink-muted">Anterior</span>
               )}
               <span className="text-sm font-semibold text-blink-muted">Pagina {page}</span>
-              {hasMore ? (
-                <Link className="font-semibold text-primary" to={getCategorySeoPath(category, page + 1)}>
+              {nextPath ? (
+                <a className="font-semibold text-primary" href={nextPath} rel="next">
                   Siguiente
-                </Link>
+                </a>
               ) : (
                 <span className="font-semibold text-blink-muted">Siguiente</span>
               )}
