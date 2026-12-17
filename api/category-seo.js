@@ -11,13 +11,17 @@ const DEFAULT_SITE_NAME = 'Blink';
 const DEFAULT_SITE_URL = 'https://www.blinkapp.com.ar';
 const DEFAULT_OG_IMAGE = '/pwa-512x512.png';
 const CATEGORY_PAGE_SIZE = 100;
-const CATEGORY_SEO_SORT = {
+export const CATEGORY_SEO_SORT = Object.freeze({
   maxDiscountPercentage: -1,
   activeBenefitCount: -1,
   benefitCount: -1,
   merchantName: 1,
   merchantId: 1,
-};
+});
+
+// El índice sigue el mismo orden estable que la consulta, incluido el desempate.
+export const CATEGORY_SEO_INDEX = Object.freeze({ categories: 1, ...CATEGORY_SEO_SORT });
+export const CATEGORY_SEO_INDEX_NAME = 'category_seo_rank_v2';
 
 function escapeHtml(value) {
   return String(value ?? '')
