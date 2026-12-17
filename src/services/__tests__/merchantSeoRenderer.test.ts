@@ -272,3 +272,14 @@ it('SSR respects canonical null and never infers a discount from title text', ()
   expect(html).not.toContain('hasta 100%');
   expect(html).toContain('6 cuotas sin interes');
 });
+
+it('does not invent a card requirement for a wallet promotion', () => {
+  const html = renderMerchantSeoHtml({
+    appShell, siteUrl: 'https://www.blinkapp.com.ar',
+    merchant: { merchantId: 'm', merchantName: 'Comercio' },
+    benefits: [{ benefit: 'Comercios de cercanía', rewardRate: '20%', bankName: 'Cuenta DNI',
+      cardName: '', eligibilities: [{ bank: 'cuentadni', bankDisplayName: 'Cuenta DNI', cardTypes: [], cardResolutionStatus: 'not_required' }] }],
+  });
+  expect(html).toContain('<span>Cuenta DNI</span>');
+  expect(html).not.toContain('Cuenta DNI - Tarjeta');
+});

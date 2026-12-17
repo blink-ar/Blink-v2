@@ -361,6 +361,8 @@ function renderBenefitList(benefits, emptyText, isPast = false) {
 
   const items = benefits.map((benefit) => {
     const bankSummary = getBenefitBankSummary(benefit);
+    const cardName = typeof benefit?.cardName === 'string' ? benefit.cardName.trim() : '';
+    const providerLabel = [getBenefitBankName(benefit), cardName].filter(Boolean).join(' - ');
     const validUntil = benefit?.validUntil
       ? `<span>Vigencia: ${escapeHtml(benefit.validUntil)}</span>`
       : '';
@@ -374,7 +376,7 @@ function renderBenefitList(benefits, emptyText, isPast = false) {
     return [
       '<li class="blink-seo-benefit">',
       `  <strong>${escapeHtml(formatBenefitValue(benefit))}</strong>`,
-      `  <span>${escapeHtml(getBenefitBankName(benefit))} - ${escapeHtml(benefit?.cardName || 'Tarjeta')}${bankSummary ? ` · ${escapeHtml(bankSummary)}` : ''}</span>`,
+      `  <span>${escapeHtml(providerLabel)}${bankSummary ? ` · ${escapeHtml(bankSummary)}` : ''}</span>`,
       `  <p>${escapeHtml(getBenefitTitle(benefit))}</p>`,
       benefit?.branchRestriction
         ? `  <p>${escapeHtml([benefit.branchRestriction.payment, ...benefit.branchRestriction.branches].join(' · '))}</p>`
