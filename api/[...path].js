@@ -36,6 +36,7 @@ import {
 } from './merchant-seo.js';
 import {
   getCategorySeoPath as getCategoryPagePath,
+  buildCategoryPagePayload,
   loadCategorySeoData,
   renderCategorySeoHtml,
   resolveSeoCategory
@@ -3368,7 +3369,8 @@ async function handleCategorySeoPage(req, res, url, db, categoryParam, pageParam
 
   if (requestedPath !== canonicalPath) {
     setCacheControl(res, CC_CONTENT);
-    return redirect(res, 301, canonicalPath);
+    const destination = options.dataOnly ? canonicalPath.replace('/categorias/', '/api/category-page-data/') : canonicalPath;
+    return redirect(res, 301, destination);
   }
 
   const data = await loadCategorySeoData({
@@ -3385,6 +3387,12 @@ async function handleCategorySeoPage(req, res, url, db, categoryParam, pageParam
       category: category.slug,
       page
     });
+  }
+
+  if (options.dataOnly) {
+    res.setHeader('X-Robots-Tag', 'noindex, follow');
+    setCacheControl(res, CC_SEO_PAGE);
+    return json(res, 200, buildCategoryPagePayload({ category, ...data }));
   }
 
   const appShell = options.appShell || readViteAppShell();
@@ -3640,6 +3648,13 @@ export default async function handler(req, res) {
     }
 
     if (isReadMethod(req)) {
+      const categoryDataMatch = path.match(/^\/api\/category-page-data\/([a-z-]+)(?:\/page\/([0-9]+))?$/);
+      if (categoryDataMatch) {
+        return await handleCategorySeoPage(
+          req, res, url, db, categoryDataMatch[1], categoryDataMatch[2], { dataOnly: true }
+        );
+      }
+
       const categorySeoMatch = path.match(/^\/api\/categorias\/([^/]+)(?:\/page\/([^/]+))?$/);
       if (categorySeoMatch) {
         return await handleCategorySeoPage(
