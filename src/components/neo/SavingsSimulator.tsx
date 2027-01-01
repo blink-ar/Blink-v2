@@ -4,9 +4,13 @@ interface SavingsSimulatorProps {
   discountPercentage: number;
   maxCap?: string | null;
   installments?: number | null;
+  minimumPurchaseAmount?: number | null;
+  isRebate?: boolean;
 }
 
-const SavingsSimulator: React.FC<SavingsSimulatorProps> = ({ discountPercentage, maxCap, installments }) => {
+const SavingsSimulator: React.FC<SavingsSimulatorProps> = ({
+  discountPercentage, maxCap, installments, minimumPurchaseAmount, isRebate = false,
+}) => {
   const [amount, setAmount] = useState(12000);
   const [customInput, setCustomInput] = useState('');
   const [isEditing, setIsEditing] = useState(false);
@@ -20,8 +24,11 @@ const SavingsSimulator: React.FC<SavingsSimulatorProps> = ({ discountPercentage,
 
   const presets = [5000, 10000, 15000, 25000];
 
+  const minimum = minimumPurchaseAmount != null && Number.isFinite(minimumPurchaseAmount)
+    && minimumPurchaseAmount > 0 ? minimumPurchaseAmount : null;
+  const belowMinimum = minimum !== null && amount < minimum;
   const { savings, total, cappedSavings } = useMemo(() => {
-    const raw = Math.round((amount * discountPercentage) / 100);
+    const raw = belowMinimum ? 0 : Math.round(amount * discountPercentage) / 100;
     let cap = Infinity;
     if (maxCap) {
       const numStr = String(maxCap).replace(/[^0-9]/g, '');
@@ -29,16 +36,15 @@ const SavingsSimulator: React.FC<SavingsSimulatorProps> = ({ discountPercentage,
     }
     const capped = Math.min(raw, cap);
     return { savings: raw, total: amount - capped, cappedSavings: capped };
-  }, [amount, discountPercentage, maxCap]);
+  }, [amount, discountPercentage, maxCap, belowMinimum]);
 
-  const hasInstallments = installments != null && installments > 0;
-  const perInstallment = useMemo(() => {
-    if (!hasInstallments) return total;
-    return Math.round(total / installments);
-  }, [total, installments, hasInstallments]);
+  const installmentBase = isRebate ? amount : total;
+  const perInstallment = !belowMinimum && installments != null && installments > 0
+    ? Math.round(installmentBase / installments)
+    : null;
 
   const formatCurrency = (n: number) =>
-    `$${n.toLocaleString('es-AR')}`;
+    `$${n.toLocaleString('es-AR', { maximumFractionDigits: 2 })}`;
 
   return (
     <div
@@ -128,14 +134,19 @@ const SavingsSimulator: React.FC<SavingsSimulatorProps> = ({ discountPercentage,
       <div className="space-y-2.5 text-sm">
         <div className="flex justify-between items-center">
           <span className="text-blink-muted">Consumo estimado</span>
-          <span className="font-medium text-blink-muted line-through">
+          <span className="font-medium text-blink-muted">
             {formatCurrency(amount)}
           </span>
         </div>
         <div className="flex justify-between items-center">
-          <span className="text-blink-positive font-medium">Descuento ({discountPercentage}%)</span>
-          <span className="font-semibold text-blink-positive">−{formatCurrency(cappedSavings)}</span>
+          <span className="text-blink-positive font-medium">{isRebate ? 'Reintegro estimado' : 'Ahorro estimado'} ({discountPercentage}%)</span>
+          <span className="font-semibold text-blink-positive">{cappedSavings > 0 ? '−' : ''}{formatCurrency(cappedSavings)}</span>
         </div>
+        {belowMinimum && (
+          <p role="status" className="text-xs text-blink-muted">
+            No alcanza el mínimo de {formatCurrency(minimum)}.
+          </p>
+        )}
         {maxCap && savings > cappedSavings && (
           <div className="flex justify-between items-center">
             <span className="text-xs text-blink-muted">Tope aplicado</span>
@@ -149,13 +160,22 @@ const SavingsSimulator: React.FC<SavingsSimulatorProps> = ({ discountPercentage,
           className="flex justify-between items-center p-3 rounded-xl"
           style={{ background: 'linear-gradient(135deg, #EEF2FF 0%, #E0E7FF 100%)' }}
         >
-          <span className="font-semibold text-blink-ink">Total a pagar</span>
+          <span className="font-semibold text-blink-ink">
+            {isRebate ? 'Costo estimado después del reintegro' : 'Costo estimado'}
+          </span>
           <span className="font-bold text-lg text-primary">
             {formatCurrency(total)}
           </span>
         </div>
 
-        {hasInstallments && (
+        {isRebate && cappedSavings > 0 && (
+          <p className="text-xs text-blink-muted">
+            Pagás {formatCurrency(amount)} en la compra. El reintegro se acredita después si cumplís
+            las condiciones y tenés tope disponible.
+          </p>
+        )}
+
+        {perInstallment !== null && (
           <>
             <div className="flex justify-between items-center pt-1">
               <span className="text-blink-positive font-medium">
@@ -165,11 +185,11 @@ const SavingsSimulator: React.FC<SavingsSimulatorProps> = ({ discountPercentage,
                 {installments} × {formatCurrency(perInstallment)}
               </span>
             </div>
-            <p className="text-xs text-blink-muted leading-snug">
+            {!isRebate && <p className="text-xs text-blink-muted leading-snug">
               Algunos descuentos se acreditan como reintegro en el primer resumen de la tarjeta, por
               lo que las cuotas pueden ser mayores. Consultá los términos y condiciones para más
               detalles.
-            </p>
+            </p>}
           </>
         )}
       </div>

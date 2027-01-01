@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import BenefitDetailPage from '../BenefitDetailPage';
 import { Business } from '../../types';
@@ -96,6 +96,59 @@ describe('BenefitDetailPage', () => {
       id: 'merchant_69a6f51cb7ff0ecb9e33bdf3',
       benefitIndex: '1'
     });
+  });
+
+  it.each([
+    { id: 'modo-promos-raw-6b099d5ac71db59c84eb6b05', minimum: 100000, minimumText: '$100.000', savingsText: '−$20.000', netText: '$80.000' },
+    { id: 'modo-promos-raw-vea-enero-2027', minimum: 60000, minimumText: '$60.000', savingsText: '−$12.000', netText: '$48.000' },
+  ])('gates the Vea MODO rebate at the issuer minimum $minimum and separates checkout from net cost', async ({ id, minimum, minimumText, savingsText, netText }) => {
+    const business = makeBusiness({ name: 'Vea', benefits: [{
+      ...makeBusiness().benefits[0],
+      id,
+      benefit: '20% en Vea',
+      tipo: 'descuento',
+      description: '20% de reintegro en Vea los viernes, pagando con MODO.',
+      discountPercentage: 20,
+      rewardRate: '20%',
+      minimumPurchaseAmount: { amount: minimum, currency: 'ARS' },
+      tope: '25000',
+    }] });
+    vi.mocked(fetchBusinessById).mockResolvedValue(business);
+    render(<BenefitDetailPage />);
+    const heading = await screen.findByRole('heading', { name: 'Simulación de ahorro' });
+    const simulator = within(heading.parentElement!.parentElement!);
+    expect(simulator.getByRole('status')).toHaveTextContent(`No alcanza el mínimo de ${minimumText}.`);
+    expect(simulator.getByText('$0')).toBeVisible();
+    expect(simulator.queryByText('−$2.400')).not.toBeInTheDocument();
+    expect(simulator.queryByText('Total a pagar')).not.toBeInTheDocument();
+
+    fireEvent.click(simulator.getByRole('button', { name: /Tu monto/ }));
+    const input = simulator.getByPlaceholderText('Monto');
+    fireEvent.change(input, { target: { value: String(minimum - 1) } });
+    expect(simulator.getByRole('status')).toBeVisible();
+    expect(simulator.getByText('$0')).toBeVisible();
+    fireEvent.change(input, { target: { value: String(minimum) } });
+    expect(simulator.queryByRole('status')).not.toBeInTheDocument();
+    expect(simulator.getByText(savingsText)).toBeVisible();
+    expect(simulator.getByText(netText)).toBeVisible();
+    expect(simulator.getByText(text => text.includes(`Pagás ${minimumText} en la compra`))).toBeVisible();
+    fireEvent.change(input, { target: { value: '125000' } });
+    expect(simulator.getByText('−$25.000')).toBeVisible();
+    fireEvent.change(input, { target: { value: '150000' } });
+    expect(simulator.getByText('−$25.000')).toBeVisible();
+    expect(simulator.getByText('Tope aplicado')).toBeVisible();
+  });
+
+  it('still estimates an ordinary discount when the offer has no minimum', async () => {
+    const business = makeBusiness({ benefits: [makeBusiness().benefits[1]] });
+    vi.mocked(fetchBusinessById).mockResolvedValue(business);
+    render(<BenefitDetailPage />);
+    const heading = await screen.findByRole('heading', { name: 'Simulación de ahorro' });
+    const simulator = within(heading.parentElement!.parentElement!);
+    expect(simulator.getByText('−$3.600')).toBeVisible();
+    expect(simulator.getByText('$8.400')).toBeVisible();
+    expect(simulator.queryByRole('status')).not.toBeInTheDocument();
+    expect(simulator.queryByText(/El reintegro se acredita/)).not.toBeInTheDocument();
   });
 
   it('lists only the verified La Coope addresses even if the cached merchant has other locations', async () => {

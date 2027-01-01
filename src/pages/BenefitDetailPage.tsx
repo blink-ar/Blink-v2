@@ -408,6 +408,9 @@ function BenefitDetailPage() {
   const subscription = getSubscriptionById(benefit.subscription);
   const isExpired = !isBenefitActive(benefit.validUntil);
   const discount = getBenefitPercentage(benefit) || 0;
+  // Some older sources use generic "descuento" but explicitly describe a rebate.
+  const isRebate = getPromotionKind(benefit) === 'reintegro'
+    || /\d\s*%\s+de\s+(?:reintegro|cashback)\b/i.test(benefit.description ?? '');
   const providerName = benefitProviderName || getBenefitProviderDisplayName(benefit);
   const providerSummary = getBenefitProviderSummary(benefit);
   const hasMultipleProviders = hasMultipleBenefitProviders(benefit);
@@ -638,10 +641,10 @@ function BenefitDetailPage() {
                     <span className="font-black" style={{ fontSize: 96, lineHeight: 0.85, color: '#6366F1' }}>{discount}</span>
                     <div className="flex flex-col items-start mb-1">
                       <span className="font-black leading-none" style={{ fontSize: 34, color: '#818CF8' }}>%</span>
-                      <span className="font-bold text-[11px] tracking-[0.14em] uppercase text-blink-muted">{getPromotionKind(benefit) === 'reintegro' ? 'REINTEGRO' : 'OFF'}</span>
+                      <span className="font-bold text-[11px] tracking-[0.14em] uppercase text-blink-muted">{isRebate ? 'REINTEGRO' : 'OFF'}</span>
                     </div>
                   </div>
-                  <p className="text-sm font-medium text-blink-muted mt-3">{getPromotionKind(benefit) === 'reintegro' ? 'de reintegro' : 'de ahorro'}</p>
+                  <p className="text-sm font-medium text-blink-muted mt-3">{isRebate ? 'de reintegro' : 'de ahorro'}</p>
                   {benefit.installments != null && benefit.installments > 0 && (
                     <p className="text-xs font-semibold mt-2" style={{ color: '#059669' }}>
                       + {benefit.installments} cuotas sin interés
@@ -931,6 +934,10 @@ function BenefitDetailPage() {
               discountPercentage={discount}
               maxCap={isFalsePositiveCap ? null : (benefit.tope || null)}
               installments={benefit.installments}
+              minimumPurchaseAmount={
+                (benefit.minimumPurchaseAmount?.currency ?? 'ARS') === 'ARS' ? minPurchaseAmount : null
+              }
+              isRebate={isRebate}
             />
           )}
 
