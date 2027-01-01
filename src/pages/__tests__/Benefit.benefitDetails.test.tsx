@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import BenefitDetailPage from "../BenefitDetailPage";
 import { Business } from "../../types";
 import { fetchBusinessById, fetchBusinessesPaginated } from "../../services/api";
@@ -103,6 +103,9 @@ const makeBusiness = (overrides: Partial<Business> = {}): Business => ({
 describe("Benefit detail page content", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // The fixture expires on 31 December 2026; keep its active-state assertions deterministic.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-01T15:00:00Z"));
     routerMocks.useLocation.mockReturnValue({ state: null });
     routerMocks.useParams.mockReturnValue({ id: "test-business", benefitIndex: "0" });
     vi.mocked(fetchBusinessesPaginated).mockResolvedValue({
@@ -111,6 +114,10 @@ describe("Benefit detail page content", () => {
       pagination: { total: 0, limit: 1, offset: 0, hasMore: false },
       filters: {},
     });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("renders the current benefit details from a direct merchant lookup", async () => {
